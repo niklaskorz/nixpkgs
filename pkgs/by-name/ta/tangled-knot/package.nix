@@ -2,11 +2,17 @@
   lib,
   rustPlatform,
   fetchFromTangled,
+  stdenv,
   pkg-config,
   aws-lc,
   zstd,
   rust-jemalloc-sys,
+  gitMinimal,
+  git-lfs,
+  git-lfs-transfer,
+  openssh,
   sqlite,
+  cacert,
 }:
 
 rustPlatform.buildRustPackage (finalAttrs: {
@@ -23,9 +29,24 @@ rustPlatform.buildRustPackage (finalAttrs: {
 
   cargoHash = "sha256-5aLpTKwO720S/9WROkh/mLcqHLpve8eSUsMTm/h5fHM=";
 
+  postPatch = ''
+    # remove linker overrides
+    rm .cargo/config.toml
+  '';
+
   cargoBuildFlags = [
     "--package=knot-server"
   ];
+
+  cargoTestFlags = [
+    "--package=knot-*"
+  ];
+
+  cargoCheckType = "debug";
+
+  # Upstream's tests seem to specifically be targetting Linux (with access to /proc/self/ in multiple places),
+  # so trying to keep track of which tests happen to work on Darwin isn't feasible.
+  doCheck = !stdenv.hostPlatform.isDarwin;
 
   nativeBuildInputs = [
     pkg-config
@@ -37,15 +58,25 @@ rustPlatform.buildRustPackage (finalAttrs: {
     rust-jemalloc-sys
   ];
 
+  nativeCheckInputs = [
+    gitMinimal
+    git-lfs
+    openssh # ssh-keygen
+  ];
+
   checkInputs = [
     sqlite
   ];
 
-  doCheck = false; # currently hits rustc recursion limits
+  preCheck = ''
+    export SSL_CERT_FILE=${cacert}/etc/ssl/certs/ca-bundle.crt
+    export KNOT_LFS_CONFORMANCE=skip
+  '';
 
   meta = {
     description = "Git server for the federated ATProto forge Tangled";
     homepage = "https://tangled.org/tangled.org/core/tree/master/knot2";
+    changelog = "https://tangled.org/tangled.org/core/tags/v${finalAttrs.version}";
     license = lib.licenses.mit;
     maintainers = with lib.maintainers; [
       niklaskorz
